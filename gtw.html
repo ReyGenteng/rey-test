@@ -252,7 +252,7 @@
   .alert-error{
     background:var(--danger-light);color:#b91c1c;border:1px solid #fecaca;
     padding:12px 16px;border-radius:12px;font-size:13px;font-weight:600;
-    margin-bottom:18px;display:none;text-align:left;
+    margin-bottom:18px;display:none;text-align:left;word-break:break-word;
   }
 
   @keyframes spin{to{transform:rotate(360deg)}}
@@ -519,12 +519,11 @@
 
 <script>
   // =========================================================================
-  // KONFIGURASI API ATLANTIC H2H
+  // KONFIGURASI API ATLANTIC H2H VIA ZPROXY
   // =========================================================================
-  // Catatan: Jika browser memblokir CORS saat memanggil langsung ke atlantich2h.com,
-  // arahkan BASE_URL ke backend proxy / Cloudflare Worker Anda sendiri.
   const CONFIG = {
-    BASE_URL: 'https://atlantich2h.com',
+    PROXY_URL: 'https://zproxy.officialardytc27.workers.dev',
+    TARGET_BASE: 'https://atlantich2h.com',
     API_KEY: 'ftS3uUCMOztd71uxhWp9MsVQchbBNQXLOcLJpkQW1W9aQg3gyXvUzJQkHW7bV54P6fKeWrzIWJf44nuuUh7xPTMQHY8lCtslMfez',
     POLL_INTERVAL_MS: 5000 // Cek status otomatis setiap 5 detik
   };
@@ -571,14 +570,17 @@
     el.errorBox.style.display = 'none';
   }
 
-  // ===== HELPER REQUEST URL-ENCODED KE ATLANTIC H2H =====
+  // ===== HELPER REQUEST URL-ENCODED VIA QUERY PROXY =====
   async function atlanticRequest(endpoint, params) {
+    const targetUrl = `${CONFIG.TARGET_BASE}${endpoint}`;
+    const proxyEndpoint = `${CONFIG.PROXY_URL}?url=${encodeURIComponent(targetUrl)}`;
+
     const body = new URLSearchParams({
       api_key: CONFIG.API_KEY,
       ...params
     });
 
-    const response = await fetch(`${CONFIG.BASE_URL}${endpoint}`, {
+    const response = await fetch(proxyEndpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded'
@@ -586,7 +588,14 @@
       body: body.toString()
     });
 
-    const data = await response.json();
+    const text = await response.text();
+    let data;
+    try {
+      data = JSON.parse(text);
+    } catch {
+      throw new Error(text || `Respons bukan JSON (HTTP ${response.status})`);
+    }
+
     if (!response.ok || data.status === false) {
       throw new Error(data.message || data.error || `Gagal memproses ${endpoint}`);
     }
@@ -696,7 +705,7 @@
       startPollingStatus();
 
     } catch (err) {
-      showError('Gagal membuat deposit: ' + err.message + ' (Pastikan API Key aktif & tidak terblokir CORS)');
+      showError('Gagal membuat deposit: ' + err.message);
       el.payBtn.disabled = false;
       el.payBtn.textContent = 'Buat Pembayaran';
     }
